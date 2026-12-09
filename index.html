@@ -189,7 +189,7 @@ main{padding:18px 0 80px}
     <label>카테고리<select id="fCat"></select></label>
     <label>시작<input type="time" id="fTime" required></label>
     <label>끝 (선택)<input type="time" id="fEnd"></label>
-    <label class="full">무엇을<input id="fTitle" required maxlength="80" placeholder="스몰 토크 카페"></label>
+    <label class="full">무엇을 (선택)<input id="fTitle" maxlength="80" placeholder="비워두면 장소 이름으로 저장돼요"></label>
     <label class="full">어디서 (장소 이름, 자동으로 지도에 표시)<input id="fPlace" list="plList" maxlength="120" placeholder="담시장"></label>
     <datalist id="plList"></datalist>
     <div class="full row"><button type="button" class="ghost" id="fFind">위치 찾기</button><button type="button" class="ghost" id="fPick">지도에서 직접 찍기</button><span class="mute" id="fLL"></span></div>
@@ -525,7 +525,7 @@ $('#cmForm').addEventListener('submit',e=>{e.preventDefault();if(!S.lb||!needMe(
 $('#fCancel').onclick=closeForm;
 $('#itemForm').addEventListener('submit',async e=>{e.preventDefault();if(!needMe())return;const o=S.edit||{id:uid(),by:S.me,ts:Date.now()};const pl=$('#fPlace').value.trim();
   let ll=curLL();const p=preset(pl);if(!ll&&p)ll={lat:p[1],lng:p[2]};
-  const doc={...o,day:+$('#fDay').value,time:$('#fTime').value,end:$('#fEnd').value,cat:$('#fCat').value,title:$('#fTitle').value.trim(),place:pl,memo:$('#fMemo').value.trim(),cost:+$('#fCost').value||0,lat:ll?+ll.lat:null,lng:ll?+ll.lng:null,geoTried:ll?pl:''};
+  const doc={...o,day:+$('#fDay').value,time:$('#fTime').value,end:$('#fEnd').value,cat:$('#fCat').value,title:$('#fTitle').value.trim()||pl||$('#fCat').value,place:pl,memo:$('#fMemo').value.trim(),cost:+$('#fCost').value||0,lat:ll?+ll.lat:null,lng:ll?+ll.lng:null,geoTried:ll?pl:''};
   const btn=$('#fSave');btn.disabled=true;const ok=await put('items/'+o.id,doc);btn.disabled=false;if(!ok)return;
   const wasEdit=!!S.edit;closeForm();toast(wasEdit?'수정했어요':'추가했어요',2000);
   if(pl&&(!ll||p)){findLL(pl).then(r=>{const cur=S.items.find(i=>i.id===o.id)||doc;if(r)put('items/'+o.id,{...cur,lat:+r.lat,lng:+r.lng,geoTried:pl});else{put('items/'+o.id,{...cur,geoTried:pl});toast('“'+pl+'” 위치를 못 찾았어요. 수정에서 지도에 직접 찍어주세요',6000)}}).catch(()=>{})}});
