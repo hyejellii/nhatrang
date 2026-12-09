@@ -84,7 +84,7 @@ label{font-size:14px;color:var(--mute);display:grid;gap:4px}
 .tabs .wrap{display:flex;gap:4px}
 .tabs button{flex:1;min-height:52px;font-family:Jua;font-size:19px;color:var(--mute);border-bottom:3px solid transparent}
 .tabs button.on{color:var(--sea);border-color:var(--sea)}
-#status{margin:8px 0 0}
+#status{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);z-index:3000;width:min(92vw,520px);margin:0;padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:15px;box-shadow:0 6px 24px rgb(0 0 0 / .25)}#status[hidden]{display:none}
 details.set{margin-top:10px}details.set summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:32px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
 @media(max-width:600px){.grid3{grid-template-columns:minmax(0,1fr)}}
@@ -184,6 +184,7 @@ main{padding:18px 0 80px}
 <div id="sheet" hidden><div class="sheetbg" id="sheetBg"></div>
   <form class="card form sh" id="itemForm">
     <div class="full row" style="justify-content:space-between"><h3 id="formH" style="font-size:24px">일정 추가</h3><button type="button" class="ghost" id="fCancel">닫기</button></div>
+    <div class="full row" id="fMe"></div>
     <label>날짜<select id="fDay"><option value="1">Day 1</option><option value="2">Day 2</option><option value="3">Day 3</option><option value="4">Day 4</option></select></label>
     <label>카테고리<select id="fCat"></select></label>
     <label>시작<input type="time" id="fTime" required></label>
@@ -336,9 +337,9 @@ const toK=e=>e.cur==='VND'?e.amt/meta().rate:e.amt;
 const dayOwner=i=>(S.days['d'+i]||{}).owner||DEFOWN[i-1];
 const dname=d=>+d?'DAY '+(+d):'';
 function dayLabel(i){const s=meta().start;if(!s)return'';const[y,m,d]=s.split('-').map(Number);const t=new Date(y,m-1,d+i-1);return`${t.getMonth()+1}/${t.getDate()} (${'일월화수목금토'[t.getDay()]})`}
-let tt;function toast(t){const s=$('#status');s.textContent=t;s.hidden=!t;clearTimeout(tt);if(t)tt=setTimeout(()=>{s.hidden=true},4000)}
-function needMe(){if(S.me)return true;$('#lb').hidden=true;toast('먼저 위에서 내 이름을 골라주세요');window.scrollTo({top:0,behavior:'smooth'});return false}
-async function put(p,d){if(!db){toast('여기서는 저장이 안 돼요');return}try{await db.doc(p).set(d)}catch(e){toast('저장 실패: 편집 권한이 있는지 확인해 주세요')}}
+let tt;function toast(t,ms){const s=$('#status');s.textContent=t;s.hidden=!t;clearTimeout(tt);if(t)tt=setTimeout(()=>{s.hidden=true},ms||4000)}
+function needMe(){if(S.me)return true;if(!$('#sheet').hidden){toast('작성자 이름을 먼저 골라주세요');$('#fMe').scrollIntoView({behavior:'smooth',block:'center'});return false}$('#lb').hidden=true;toast('먼저 위에서 내 이름을 골라주세요');window.scrollTo({top:0,behavior:'smooth'});return false}
+async function put(p,d){if(!db){toast('아직 저장소에 연결 중이에요. 잠시 후 다시 해주세요');return false}try{await db.doc(p).set(d);return true}catch(e){toast('저장 실패: '+(e&&(e.message||e.code)||'알 수 없는 오류'),8000);return false}}
 async function del(p){if(!db)return;try{await db.doc(p).delete()}catch(e){toast('삭제 실패')}}
 function arm(b){if(b.dataset.arm)return true;const t=b.textContent;b.dataset.arm=1;b.textContent='한번 더';setTimeout(()=>{delete b.dataset.arm;b.textContent=t},2500);return false}
 const hasLL=x=>x&&x.lat!=null&&x.lng!=null&&isFinite(x.lat)&&isFinite(x.lng);
@@ -375,9 +376,10 @@ function renderMap(){
 }
 const GEO_VB='108.9,12.5,109.5,11.85';
 const inArea=x=>x.lat>11.85&&x.lat<12.5&&x.lng>108.9&&x.lng<109.5;
-async function gNom(q){try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ko,en&countrycodes=vn&viewbox=${GEO_VB}&bounded=1&q=${encodeURIComponent(q)}`);const j=await r.json();
+const tfetch=(u,ms=5000)=>{const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
+async function gNom(q){try{const r=await tfetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ko,en&countrycodes=vn&viewbox=${GEO_VB}&bounded=1&q=${encodeURIComponent(q)}`);const j=await r.json();
   return(Array.isArray(j)?j:[]).map(x=>({name:String(x.name||x.display_name||'').slice(0,80),addr:String(x.display_name||'').slice(0,140),lat:+x.lat,lng:+x.lon})).filter(inArea)}catch(e){return[]}}
-async function gPho(q){try{const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=12.24&lon=109.19&limit=8`);const j=await r.json();
+async function gPho(q){try{const r=await tfetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=12.24&lon=109.19&limit=8`);const j=await r.json();
   return(j.features||[]).map(f=>{const p=f.properties||{};return{name:String(p.name||'').slice(0,80),addr:[p.street,p.district,p.city].filter(Boolean).join(', ').slice(0,140),lat:+f.geometry.coordinates[1],lng:+f.geometry.coordinates[0]}}).filter(inArea)}catch(e){return[]}}
 async function geocode(q){q=q.trim();if(!q)return[];
   const[a,b]=await Promise.all([gNom(q),gPho(q)]);const out=[];
@@ -390,6 +392,7 @@ function updLL(){const pl=$('#fPlace').value.trim();$('#fLL').textContent=S.pick
 function setPick(on){S.pick=on;$('#mapBox').classList.toggle('pick',on);$('#pickHint').hidden=!on;$('#fPick').textContent=on?'찍기 취소':'지도에서 위치 찍기'}
 
 function renderTop(){
+  $('#fMe').innerHTML='<span class="mute">작성자</span>'+M.map(m=>`<button type="button" class="chip ${S.me===m.n?'on':''}" style="--c:${m.c};min-height:36px" data-me="${m.n}">${m.n}</button>`).join('');
   $('#meChips').innerHTML=M.map(m=>`<button class="chip ${S.me===m.n?'on':''}" style="--c:${m.c}" data-me="${m.n}">${m.n}</button>`).join('');
   const m=meta(),dd=$('#dday');
   if(m.start){const[y,mo,d]=m.start.split('-').map(Number);const t=new Date();t.setHours(0,0,0,0);const diff=Math.round((new Date(y,mo-1,d)-t)/864e5);dd.hidden=false;dd.textContent=diff>0?`D-${diff}`:diff>-4?`여행 ${1-diff}일째`:'다녀왔어요'}else dd.hidden=true;
@@ -520,13 +523,12 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){$('#lb').hidden=true;if(!$('
 $('#lbDel').onclick=async e=>{if(!S.lb||!arm(e.currentTarget))return;const p=S.lb;$('#lb').hidden=true;await del('photos/'+p.id);for(const c of S.cm.filter(c=>c.photoId===p.id))del('comments/'+c.id);try{await assets?.delete(p.assetId)}catch(x){}};
 $('#cmForm').addEventListener('submit',e=>{e.preventDefault();if(!S.lb||!needMe())return;const t=$('#cmText').value.trim();if(!t)return;const id=uid();put('comments/'+id,{id,photoId:S.lb.id,by:S.me,text:t,ts:Date.now()});$('#cmText').value=''});
 $('#fCancel').onclick=closeForm;
-let saving=false;
-$('#itemForm').addEventListener('submit',async e=>{e.preventDefault();if(saving||!needMe())return;const o=S.edit||{id:uid(),by:S.me,ts:Date.now()};let ll=curLL();const pl=$('#fPlace').value.trim();
-  saving=true;const btn=$('#fSave'),bt=btn.textContent;
-  if(!ll&&pl){btn.textContent='위치 찾는 중…';try{ll=await findLL(pl)}catch(x){ll=null}}
-  saving=false;btn.textContent=bt;
-  put('items/'+o.id,{...o,day:+$('#fDay').value,time:$('#fTime').value,end:$('#fEnd').value,cat:$('#fCat').value,title:$('#fTitle').value.trim(),place:pl,memo:$('#fMemo').value.trim(),cost:+$('#fCost').value||0,lat:ll?+ll.lat:null,lng:ll?+ll.lng:null,geoTried:pl});
-  if(pl&&!ll)toast('“'+pl+'” 위치를 못 찾았어요. 수정에서 지도에 직접 찍어주세요');closeForm()});
+$('#itemForm').addEventListener('submit',async e=>{e.preventDefault();if(!needMe())return;const o=S.edit||{id:uid(),by:S.me,ts:Date.now()};const pl=$('#fPlace').value.trim();
+  let ll=curLL();const p=preset(pl);if(!ll&&p)ll={lat:p[1],lng:p[2]};
+  const doc={...o,day:+$('#fDay').value,time:$('#fTime').value,end:$('#fEnd').value,cat:$('#fCat').value,title:$('#fTitle').value.trim(),place:pl,memo:$('#fMemo').value.trim(),cost:+$('#fCost').value||0,lat:ll?+ll.lat:null,lng:ll?+ll.lng:null,geoTried:ll?pl:''};
+  const btn=$('#fSave');btn.disabled=true;const ok=await put('items/'+o.id,doc);btn.disabled=false;if(!ok)return;
+  const wasEdit=!!S.edit;closeForm();toast(wasEdit?'수정했어요':'추가했어요',2000);
+  if(pl&&(!ll||p)){findLL(pl).then(r=>{const cur=S.items.find(i=>i.id===o.id)||doc;if(r)put('items/'+o.id,{...cur,lat:+r.lat,lng:+r.lng,geoTried:pl});else{put('items/'+o.id,{...cur,geoTried:pl});toast('“'+pl+'” 위치를 못 찾았어요. 수정에서 지도에 직접 찍어주세요',6000)}}).catch(()=>{})}});
 $('#dayOwner').onchange=e=>put('days/d'+S.day,{...(S.days['d'+S.day]||{}),owner:e.target.value});
 $('#dayTitle').onchange=e=>put('days/d'+S.day,{...(S.days['d'+S.day]||{}),owner:dayOwner(S.day),title:e.target.value.trim()});
 $('#setStart').onchange=e=>put('meta/trip',{...S.meta,start:e.target.value});
